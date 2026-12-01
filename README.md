@@ -64,7 +64,7 @@ Or explore [the live demo](https://hafezkhan.github.io/homesense-energy/): click
 
 ## Skills demonstrated
 
-Python · modular function design · input validation · string parsing · cost calculation and reporting · boundary testing · unit testing with pytest · CI with GitHub Actions · turning a command-line program into an interactive web demo
+Python · modular function design · input validation · string parsing · cost calculation and reporting · boundary testing · unit testing with pytest · CI with GitHub Actions
 
 ## Author
 
