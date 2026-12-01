@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeSense Energy Monitor</title>
+<meta name="description" content="Explore a smart home with HomeSense: click each device, play a 24-hour day and watch readings turn Normal, High or Critical, with the cost in AED.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="HomeSense – Smart Home Energy Monitor">
+<meta property="og:description" content="Explore a smart home with HomeSense: click each device, play a 24-hour day and watch readings turn Normal, High or Critical, with the cost in AED.">
+<meta property="og:url" content="https://hafezkhan.github.io/homesense-energy/">
+<meta property="og:image" content="https://hafezkhan.github.io/homesense-energy/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: control panel. Live summary, then floor plan beside the selected device, then the 24-hour day, then tests. */
+:root {
+  --bg: #0a1318; --panel: #101c23; --panel2: #15252e; --ink: #e7f0f3; --muted: #8ba0aa; --line: #213440;
+  --accent: #4cc3e6; --ok: #3ccf7d; --warn: #f2a93b; --bad: #ff6b5e; --void: #a0a0b4;
+  --metal: #2b3d48; --metal2: #3a505d;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 28px 20px 56px; display: grid; gap: 22px; }
+h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: clamp(30px, 5vw, 46px); font-weight: 800; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 17px; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--muted); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+button, input { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, .pd:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+header.top { display: flex; flex-wrap: wrap; gap: 18px 32px; justify-content: space-between; align-items: end; }
+.kicker { font: 500 13px/1 var(--mono); color: var(--accent); letter-spacing: .06em; margin-bottom: 10px; }
+.team { font-size: 15px; color: var(--muted); margin-top: 8px; }
+.rate { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.rate input { width: 130px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-family: var(--mono); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 10px; margin-bottom: 14px; }
+.sec-head p { font-size: 14px; }
+.summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 820px) { .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat { display: grid; gap: 2px; }
+.stat .k { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.stat .v { font: 700 27px var(--display); font-variant-numeric: tabular-nums; }
+.stat .s { font-size: 13px; color: var(--muted); }
+.mode { display: inline-flex; align-items: center; gap: 8px; font: 500 13px var(--mono); color: var(--muted); }
+.mode i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+.home { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 960px) { .home { grid-template-columns: 1fr; } }
+.plan svg { width: 100%; height: auto; display: block; }
+.room { fill: #0d1a21; stroke: var(--line); stroke-width: 2; transition: fill .3s; }
+.room[data-s="High"] { fill: rgba(242,169,59,.07); }
+.room[data-s="Critical"] { fill: rgba(255,107,94,.09); }
+.rname { fill: var(--muted); font: 600 13px var(--body); letter-spacing: .04em; text-transform: uppercase; }
+.pd { --c: var(--ok); cursor: pointer; outline: none; }
+.pd[data-s="High"] { --c: var(--warn); }
+.pd[data-s="Critical"] { --c: var(--bad); }
+.pd .disc { fill: var(--panel2); stroke: var(--c); stroke-width: 3; transition: stroke .3s; }
+.pd .ring { fill: none; stroke: var(--c); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.pd[data-s="Critical"] .ring { animation: pulse 1.4s ease-out infinite; }
+.pd .selring { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 6; opacity: 0; }
+.pd.sel .selring { opacity: 1; }
+.pd:hover .disc { fill: #1b2f3a; }
+.plabel { fill: var(--ink); font: 600 13px var(--body); text-anchor: middle; }
+.pval { fill: var(--c); font: 500 12px var(--mono); text-anchor: middle; }
+.hub { fill: var(--muted); font: 500 12px var(--mono); text-anchor: middle; }
+.hubv { fill: var(--accent); font: 700 22px var(--display); text-anchor: middle; }
+@keyframes pulse { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.35); } }
+
+.m { fill: var(--metal); } .m2 { fill: var(--metal2); } .dk { fill: #0c171d; }
+.lit { fill: var(--c); opacity: calc(var(--lv, 0) * .85); transition: opacity .3s, fill .3s; }
+.glow { fill: var(--c); opacity: calc(var(--lv, 0) * .45); filter: blur(10px); transition: opacity .3s; }
+.ln { stroke: var(--c); stroke-width: 3; fill: none; stroke-linecap: round; opacity: calc(.15 + var(--lv, 0) * .85); }
+.led { fill: var(--c); }
+.spin { transform-origin: 60px 62px; animation: spin 1s linear infinite; animation-play-state: var(--run, paused); }
+.flow { stroke-dasharray: 6 8; animation: flow 1s linear infinite; animation-play-state: var(--run, paused); }
+.flick { animation: flick 2.4s ease-in-out infinite; animation-play-state: var(--run, paused); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes flow { to { stroke-dashoffset: -28; } }
+@keyframes flick { 50% { opacity: calc(var(--lv, 0) * .55); } }
+@media (prefers-reduced-motion: reduce) { .spin, .flow, .flick, .pd .ring { animation: none; } }
+
+.dev { --c: var(--ok); display: grid; gap: 14px; border-top: 4px solid var(--c); transition: border-color .3s; }
+.dev[data-s="High"] { --c: var(--warn); }
+.dev[data-s="Critical"] { --c: var(--bad); }
+.picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.picker button { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 11px; font-size: 13px; cursor: pointer; color: var(--muted); }
+.picker button.on { border-color: var(--accent); color: var(--accent); }
+.dev-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.range { font: 12px var(--mono); color: var(--muted); margin-top: 4px; }
+.pill { font: 600 13px/1 var(--body); padding: 6px 10px; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); }
+.pill.off { background: var(--panel2); color: var(--muted); }
+.art { height: 140px; display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--c) 12%, transparent), transparent 70%); border-radius: 10px; }
+.art svg { width: 160px; height: 133px; overflow: visible; }
+.reading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.reading .val { font: 700 32px var(--display); font-variant-numeric: tabular-nums; }
+.reading .val small { font: 500 15px var(--body); color: var(--muted); margin-left: 4px; }
+.reading .cost { font: 500 15px var(--mono); color: var(--muted); text-align: right; }
+.att { font: 12px var(--mono); color: var(--muted); }
+input[type="range"] { width: 100%; accent-color: var(--c); }
+.meter { height: 8px; border-radius: 4px; display: flex; overflow: hidden; }
+.meter i { flex: 1; opacity: .8; }
+.meter i:nth-child(1) { background: var(--ok); } .meter i:nth-child(2) { background: var(--warn); } .meter i:nth-child(3) { background: var(--bad); }
+.mwrap { position: relative; }
+.mk { position: absolute; top: -5px; width: 4px; height: 18px; border-radius: 2px; background: var(--ink); transform: translateX(-2px); transition: left .2s ease; }
+.ticks { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); margin-top: 6px; }
+.quick { display: flex; gap: 6px; }
+.quick button { flex: 1; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 4px; font-size: 13px; cursor: pointer; color: var(--muted); }
+.quick button:hover { color: var(--ink); border-color: var(--metal2); }
+.rec { font-size: 14px; padding: 10px 12px; border-radius: 8px; background: var(--panel2); border-left: 3px solid var(--c); }
+
+.day { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 18px; }
+@media (max-width: 960px) { .day { grid-template-columns: 1fr; } }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.btn { background: var(--accent); color: #062029; border: none; border-radius: 8px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.clock { font: 700 26px var(--display); font-variant-numeric: tabular-nums; min-width: 84px; }
+.hour { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.chart svg { width: 100%; height: auto; display: block; cursor: crosshair; }
+.axis { fill: var(--muted); font: 11px var(--mono); }
+.grid-l { stroke: var(--line); stroke-width: 1; }
+.cursor { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 4 4; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.legend b { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.daystats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.daystats .v { font-size: 21px; }
+.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; max-height: 260px; overflow: auto; }
+.log li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; padding: 7px 10px; background: var(--panel2); border-radius: 8px; border-left: 3px solid var(--warn); }
+.log li.crit { border-left-color: var(--bad); }
+.log li.ok { border-left-color: var(--ok); }
+.log .t { font-family: var(--mono); color: var(--muted); }
+.empty { font-size: 13px; color: var(--muted); }
+
+.two { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.res { font: 600 12px var(--mono); padding: 3px 8px; border-radius: 6px; }
+.res.pass { background: rgba(60,207,125,.15); color: var(--ok); }
+.res.fail { background: rgba(255,107,94,.15); color: var(--bad); }
+.res.wait { background: var(--panel2); color: var(--muted); }
+.tablewrap { overflow-x: auto; }
+.checker { display: grid; grid-template-columns: 1fr 100px auto; gap: 8px; margin-bottom: 12px; }
+.checker input { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; min-width: 0; }
+.out { font-size: 14px; min-height: 22px; }
+.rules { display: grid; gap: 10px; font-size: 14px; }
+.rule { display: grid; grid-template-columns: 92px 1fr; gap: 10px; }
+.rule b { font-weight: 600; }
+.tag { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+footer { font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <div class="kicker">PYTHON PROJECT · SMART HOME</div>
+    <h1>HomeSense Energy Monitor</h1>
+    <p class="muted" style="margin-top:10px">Explore the home, click any device to control it, or play a full day and watch HomeSense flag what needs attention.</p>
+    <p class="team">Built by Hafez Khan.</p>
+  </div>
+  <label class="rate" for="rate">Electricity rate (AED per kWh)
+    <input id="rate" type="number" min="0" step="0.01" value="0.30">
+  </label>
+</header>
+
+<section class="panel" aria-label="Live summary">
+  <div class="summary">
+    <div class="stat"><span class="k">Energy right now</span><span class="v" id="t-energy">0</span><span class="mode" id="mode"><i></i>Day view · 08:00</span></div>
+    <div class="stat"><span class="k">Cost right now</span><span class="v" id="t-cost">0</span><span class="s" id="t-rate">at AED 0.30 per kWh</span></div>
+    <div class="stat"><span class="k">Need attention</span><span class="v" id="t-att">0</span><span class="s" id="t-split">0 High · 0 Critical</span></div>
+    <div class="stat"><span class="k">Highest use</span><span class="v" id="t-hi" style="font-size:21px">–</span><span class="s" id="t-hiv">–</span></div>
+  </div>
+</section>
+
+<section class="home" aria-label="Your home">
+  <div class="panel plan">
+    <div class="sec-head"><h2>Your home</h2><p class="muted">Click a device to open its controls.</p></div>
+    <svg id="plan" viewBox="0 0 800 460" role="img" aria-label="Floor plan with five devices"></svg>
+  </div>
+  <div class="panel dev" id="dev">
+    <div class="picker" id="picker"></div>
+    <div class="dev-head"><div><h3 id="d-name"></h3><div class="range" id="d-range"></div></div><span class="pill" id="d-pill"></span></div>
+    <div class="art" id="d-art"></div>
+    <div class="reading"><div class="val"><span id="d-val"></span><small>kWh</small></div><div class="cost"><div id="d-cost"></div><div class="att" id="d-att"></div></div></div>
+    <input type="range" id="d-slider" min="0" aria-label="Energy in kWh">
+    <div class="mwrap"><div class="meter"><i></i><i></i><i></i></div><div class="mk" id="d-mk"></div><div class="ticks"><span>0</span><span id="tk1"></span><span id="tk2"></span><span id="tk3"></span></div></div>
+    <div class="quick"><button type="button" data-q="0">Off</button><button type="button" data-q="0.6">Normal</button><button type="button" data-q="1.5">High</button><button type="button" data-q="2.5">Critical</button></div>
+    <div class="rec" id="d-rec"></div>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="day-h">
+  <div class="sec-head"><h2 id="day-h">A day at home</h2><p class="muted">A typical day of hourly readings. Press play or drag the hour.</p></div>
+  <div class="day">
+    <div>
+      <div class="controls">
+        <button class="btn" id="play" type="button">Play the day</button>
+        <button class="btn ghost" id="speed" type="button">Speed 1×</button>
+        <span class="clock" id="clock">08:00</span>
+        <input class="hour" id="hour" type="range" min="0" max="23" step="1" value="8" aria-label="Hour of the day">
+      </div>
+      <div class="chart"><svg id="chart" viewBox="0 0 720 240" aria-label="Energy use over the day by device"></svg></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div>
+      <div class="daystats">
+        <div class="stat"><span class="k">Day total</span><span class="v" id="dy-e">0</span><span class="s" id="dy-c">AED 0</span></div>
+        <div class="stat"><span class="k">Monthly bill</span><span class="v" id="mo-c">0</span><span class="s">at this rate, 30 days</span></div>
+        <div class="stat"><span class="k">Hours with alerts</span><span class="v" id="dy-h">0</span><span class="s">out of 24</span></div>
+        <div class="stat"><span class="k">Possible saving</span><span class="v" id="mo-s">0</span><span class="s">a month, if High and Critical hours stayed Normal</span></div>
+      </div>
+      <h3 style="margin-bottom:8px">Alerts</h3>
+      <ul class="log" id="log"><li class="ok" style="grid-template-columns:1fr"><span class="empty">Press play to see alerts as the day goes on.</span></li></ul>
+    </div>
+  </div>
+</section>
+
+<div class="two">
+  <section class="panel" aria-labelledby="bt-h">
+    <div class="sec-head"><h2 id="bt-h">Boundary tests</h2></div>
+    <p class="muted" style="font-size:14px;margin-bottom:12px">The same edge cases our program checks.</p>
+    <div class="tablewrap"><table><thead><tr><th>Case</th><th>Input</th><th>Expected</th><th>Result</th></tr></thead><tbody id="tests"></tbody></table></div>
+    <div style="margin-top:14px"><button class="btn" id="run" type="button">Run boundary tests</button></div>
+  </section>
+  <section class="panel" aria-labelledby="ck-h">
+    <div class="sec-head"><h2 id="ck-h">Check any reading</h2></div>
+    <p class="muted" style="font-size:14px;margin-bottom:12px">Try a device HomeSense doesn't know, or a negative number.</p>
+    <form class="checker" id="ck">
+      <input id="ck-dev" aria-label="Device name" value="Smartphone">
+      <input id="ck-e" aria-label="Energy in kWh" type="number" step="0.01" value="1.0">
+      <button class="btn" type="submit">Check</button>
+    </form>
+    <div class="out" id="ck-out" aria-live="polite"></div>
+    <h3 style="margin:20px 0 10px">How a status is decided</h3>
+    <div class="rules">
+      <div class="rule"><b><span class="tag" style="background:var(--ok)"></span>Normal</b><span>0 up to the device's maximum. Zero counts, because the device may be off.</span></div>
+      <div class="rule"><b><span class="tag" style="background:var(--warn)"></span>High</b><span>Above the maximum, up to double it.</span></div>
+      <div class="rule"><b><span class="tag" style="background:var(--bad)"></span>Critical</b><span>More than double the maximum.</span></div>
+      <div class="rule"><b><span class="tag" style="background:var(--void)"></span>Invalid</b><span>A negative reading, or a device HomeSense doesn't know.</span></div>
+    </div>
+  </section>
+</div>
+
+<footer>HomeSense · Hafez Khan</footer>
+</div>
+
+<script>
+/*LOGIC-START*/
+const RANGES = {
+  'LED Light': [0.01, 0.10],
+  'Television': [0.05, 0.50],
+  'Refrigerator': [0.10, 1.50],
+  'Washing Machine': [0.30, 2.50],
+  'Air Conditioner': [0.50, 5.00]
+};
+function getEnergyStatus(device, energy) {
+  if (!(device in RANGES)) return 'Invalid Device';
+  if (energy < 0) return 'Invalid Input';
+  const max = RANGES[device][1];
+  if (energy <= max) return 'Normal';
+  if (energy <= max * 2) return 'High';
+  return 'Critical';
+}
+function needsAttention(device, energy) {
+  const s = getEnergyStatus(device, energy);
+  return s === 'High' || s === 'Critical';
+}
+function calculateCost(energy, rate) {
+  if (energy < 0 || rate < 0) return -1;
+  return energy * rate;
+}
+function getRecommendation(device, energy, status) {
+  if (status === 'Normal') return 'No action needed';
+  if (status === 'High') return device + ' is using too much energy. Reduce usage soon.';
+  if (status === 'Critical') return 'Urgent action required to reduce energy usage';
+  return 'Invalid Input';
+}
+function round2(x) { return Math.floor(x * 100 + 0.5) / 100; }
+/*LOGIC-END*/
+
+const $ = (id) => document.getElementById(id);
+const fmt = (x) => round2(x).toFixed(2);
+const NS = 'http://www.w3.org/2000/svg';
+const ART = {
+  'LED Light': '<svg viewBox="0 0 120 100" aria-hidden="true"><circle class="glow" cx="60" cy="38" r="36"/><path class="m2" d="M60 8a26 26 0 0 0-15 47c3 2 5 6 5 10v3h20v-3c0-4 2-8 5-10A26 26 0 0 0 60 8z"/><path class="lit" d="M60 8a26 26 0 0 0-15 47c3 2 5 6 5 10v3h20v-3c0-4 2-8 5-10A26 26 0 0 0 60 8z"/><path class="ln" d="M52 50l4-12 4 9 4-9 4 12"/><rect class="m" x="50" y="70" width="20" height="5" rx="2"/><rect class="m" x="51" y="77" width="18" height="5" rx="2"/><rect class="m" x="54" y="84" width="12" height="5" rx="2"/></svg>',
+  'Television': '<svg viewBox="0 0 120 100" aria-hidden="true"><rect class="m" x="8" y="8" width="104" height="64" rx="6"/><rect class="dk" x="13" y="13" width="94" height="54" rx="3"/><rect class="lit flick" x="13" y="13" width="94" height="54" rx="3"/><path class="dk" d="M53 31l18 9-18 9z" style="opacity:.8"/><path class="m2" d="M50 72h20l6 14H44z"/><rect class="m" x="34" y="85" width="52" height="5" rx="2"/></svg>',
+  'Refrigerator': '<svg viewBox="0 0 120 100" aria-hidden="true"><rect class="m" x="32" y="2" width="56" height="96" rx="7"/><rect class="lit" x="36" y="38" width="48" height="56" rx="4" style="opacity:calc(var(--lv,0)*.3)"/><rect class="m2" x="32" y="33" width="56" height="3"/><rect class="m2" x="76" y="12" width="4" height="15" rx="2"/><rect class="m2" x="76" y="44" width="4" height="22" rx="2"/><circle class="led" cx="42" cy="12" r="3"/><path class="ln flow" d="M46 54h20M46 64h26M46 74h16"/></svg>',
+  'Washing Machine': '<svg viewBox="0 0 120 100" aria-hidden="true"><rect class="m" x="20" y="2" width="80" height="96" rx="9"/><rect class="m2" x="20" y="22" width="80" height="3"/><circle class="m2" cx="34" cy="12" r="4"/><circle class="led" cx="86" cy="12" r="3"/><rect class="dk" x="48" y="9" width="22" height="6" rx="2"/><circle class="m2" cx="60" cy="62" r="27"/><circle class="dk" cx="60" cy="62" r="21"/><circle class="lit" cx="60" cy="62" r="21" style="opacity:calc(var(--lv,0)*.35)"/><g class="spin"><path class="ln" d="M60 45a17 17 0 0 1 14 25"/><path class="ln" d="M46 70a17 17 0 0 1 2-20"/><circle class="led" cx="66" cy="56" r="3"/></g></svg>',
+  'Air Conditioner': '<svg viewBox="0 0 120 100" aria-hidden="true"><rect class="m" x="6" y="10" width="108" height="38" rx="9"/><rect class="m2" x="14" y="38" width="92" height="4" rx="2"/><circle class="led" cx="100" cy="21" r="3"/><rect class="dk" x="16" y="18" width="30" height="7" rx="2"/><path class="ln flow" d="M28 54q-6 10 0 20t0 20"/><path class="ln flow" d="M60 54q-6 10 0 20t0 20"/><path class="ln flow" d="M92 54q-6 10 0 20t0 20"/></svg>'
+};
+const DEVICES = Object.keys(RANGES);
+const COLORS = { 'LED Light': '#ffd166', 'Television': '#7aa2ff', 'Refrigerator': '#4cc3e6', 'Washing Machine': '#c792ea', 'Air Conditioner': '#5ee6b0' };
+const PROFILE = {
+  'LED Light': [0.02,0.02,0.01,0.01,0.01,0.02,0.05,0.06,0.03,0.01,0.01,0.01,0.01,0.01,0.01,0.02,0.03,0.05,0.07,0.08,0.09,0.14,0.08,0.04],
+  'Television': [0,0,0,0,0,0,0.15,0.25,0.1,0,0,0,0.2,0.3,0.2,0.1,0.2,0.35,0.45,0.48,0.62,0.85,1.15,0.3],
+  'Refrigerator': [0.6,0.55,0.55,0.5,0.5,0.55,0.7,0.8,0.8,0.9,1.0,1.1,1.3,1.45,1.7,1.9,1.6,1.3,1.1,1.0,0.9,0.8,0.7,0.65],
+  'Washing Machine': [0,0,0,0,0,0,0,0,0,1.2,2.1,2.8,0,0,0,0,0,0,0,0,0,0,0,0],
+  'Air Conditioner': [2.6,2.4,2.2,2.0,1.8,1.6,1.5,1.8,2.4,3.2,3.9,4.6,5.4,6.2,7.4,10.8,8.1,6.3,4.8,4.2,3.8,3.4,3.0,2.8]
+};
+const ROOMS = [
+  { name: 'Living room', x: 10, y: 10, w: 430, h: 250, devs: ['Television', 'Air Conditioner'] },
+  { name: 'Kitchen', x: 450, y: 10, w: 340, h: 250, devs: ['Refrigerator'] },
+  { name: 'Bedroom', x: 10, y: 270, w: 300, h: 180, devs: ['LED Light'] },
+  { name: 'Laundry', x: 320, y: 270, w: 220, h: 180, devs: ['Washing Machine'] },
+  { name: 'Entrance', x: 550, y: 270, w: 240, h: 180, devs: [] }
+];
+const POS = { 'Television': [130, 140], 'Air Conditioner': [330, 120], 'Refrigerator': [620, 140], 'LED Light': [160, 370], 'Washing Machine': [430, 370] };
+
+let hour = 8, playing = false, speed = 1, timer = null, manual = false, selected = 'Air Conditioner';
+const state = {};
+DEVICES.forEach((d) => { state[d] = PROFILE[d][hour]; });
+const pdEls = {}, roomEls = [];
+
+function rate() { const r = parseFloat($('rate').value); return isNaN(r) || r < 0 ? 0 : r; }
+function hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+function setArt(el, d, e) {
+  const mx = RANGES[d][1];
+  const lv = Math.min(1, e / (mx * 2));
+  el.style.setProperty('--lv', e === 0 ? 0 : 0.25 + lv * 0.75);
+  el.style.setProperty('--run', e === 0 ? 'paused' : 'running');
+  const dur = e === 0 ? 1 : Math.max(0.25, 2.2 - lv * 1.9);
+  el.querySelectorAll('.spin, .flow').forEach((n) => { n.style.animationDuration = dur + 's'; });
+}
+
+function buildPlan() {
+  const svg = $('plan');
+  let h = '';
+  ROOMS.forEach((r, i) => {
+    h += '<rect class="room" data-i="' + i + '" x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" rx="10"/>';
+    h += '<text class="rname" x="' + (r.x + 16) + '" y="' + (r.y + 26) + '">' + r.name + '</text>';
+  });
+  h += '<g transform="translate(670,375)"><circle r="46" fill="#0f2029" stroke="#213440" stroke-width="2"/><text class="hub" y="-12">HOMESENSE HUB</text><text class="hubv" id="hubv" y="16">0</text><text class="hub" y="32">kWh now</text></g>';
+  DEVICES.forEach((d) => {
+    const [x, y] = POS[d];
+    const art = ART[d].replace('<svg viewBox', '<svg x="-38" y="-38" width="76" height="64" viewBox');
+    h += '<g class="pd" data-d="' + d + '" transform="translate(' + x + ',' + y + ')" tabindex="0" role="button" aria-label="' + d + '">' +
+      '<circle class="selring" r="56"/><circle class="ring" r="50"/><circle class="disc" r="48"/>' + art +
+      '<text class="plabel" y="68">' + d + '</text><text class="pval" y="84"></text></g>';
+  });
+  svg.innerHTML = h;
+  svg.querySelectorAll('.room').forEach((r) => roomEls.push(r));
+  svg.querySelectorAll('.pd').forEach((g) => {
+    pdEls[g.dataset.d] = g;
+    const pick = () => { selected = g.dataset.d; render(); };
+    g.addEventListener('click', pick);
+    g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+  });
+}
+
+function buildPanel() {
+  const pk = $('picker');
+  DEVICES.forEach((d) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = d; b.dataset.d = d;
+    b.addEventListener('click', () => { selected = d; render(); });
+    pk.appendChild(b);
+  });
+  $('d-slider').addEventListener('input', (ev) => { goManual(); state[selected] = parseFloat(ev.target.value); render(); });
+  document.querySelectorAll('.quick button').forEach((b) => b.addEventListener('click', () => {
+    goManual(); state[selected] = round2(parseFloat(b.dataset.q) * RANGES[selected][1]); render();
+  }));
+}
+let shownArt = '';
+function renderPanel() {
+  const d = selected, e = state[d], [mn, mx] = RANGES[d];
+  const s = getEnergyStatus(d, e), k = calculateCost(e, rate());
+  $('dev').dataset.s = s;
+  document.querySelectorAll('#picker button').forEach((b) => b.classList.toggle('on', b.dataset.d === d));
+  $('d-name').textContent = d;
+  $('d-range').textContent = 'Normal ' + mn.toFixed(2) + '–' + mx.toFixed(2) + ' kWh';
+  const pill = $('d-pill');
+  pill.textContent = e === 0 ? 'Off · Normal' : s; pill.classList.toggle('off', e === 0);
+  if (shownArt !== d) { $('d-art').innerHTML = ART[d]; shownArt = d; }
+  setArt($('d-art'), d, e);
+  $('d-val').textContent = fmt(e);
+  $('d-cost').textContent = k >= 0 ? 'AED ' + fmt(k) : 'N/A';
+  $('d-att').textContent = needsAttention(d, e) ? 'Needs attention' : 'No attention needed';
+  $('d-rec').textContent = getRecommendation(d, e, s);
+  const sl = $('d-slider');
+  sl.max = (mx * 3).toFixed(2); sl.step = (mx / 100).toFixed(4);
+  if (document.activeElement !== sl) sl.value = e;
+  $('tk1').textContent = mx.toFixed(2); $('tk2').textContent = (mx * 2).toFixed(2); $('tk3').textContent = (mx * 3).toFixed(2);
+  $('d-mk').style.left = (Math.min(1, e / (mx * 3)) * 100) + '%';
+}
+
+function render() {
+  const r = rate();
+  let tot = 0, cost = 0, high = 0, crit = 0, hiD = '', hiE = -1;
+  const st = {};
+  DEVICES.forEach((d) => {
+    const e = state[d], s = getEnergyStatus(d, e), k = calculateCost(e, r);
+    st[d] = s; tot += e; if (k >= 0) cost += k;
+    if (s === 'High') high++; if (s === 'Critical') crit++;
+    if (e > hiE) { hiE = e; hiD = d; }
+    const g = pdEls[d];
+    g.dataset.s = s; g.classList.toggle('sel', d === selected);
+    g.querySelector('.pval').textContent = fmt(e) + ' kWh';
+    setArt(g, d, e);
+  });
+  roomEls.forEach((el) => {
+    const room = ROOMS[+el.dataset.i];
+    const ss = room.devs.map((d) => st[d]);
+    el.dataset.s = ss.includes('Critical') ? 'Critical' : ss.includes('High') ? 'High' : 'Normal';
+  });
+  $('hubv').textContent = fmt(tot);
+  $('t-energy').textContent = fmt(tot) + ' kWh';
+  $('t-cost').textContent = 'AED ' + fmt(cost);
+  $('t-rate').textContent = 'at AED ' + r.toFixed(2) + ' per kWh';
+  $('t-att').textContent = String(high + crit);
+  $('t-split').textContent = high + ' High · ' + crit + ' Critical';
+  $('t-hi').textContent = hiE > 0 ? hiD : '–';
+  $('t-hiv').textContent = hiE > 0 ? fmt(hiE) + ' kWh' : 'Everything is off';
+  $('mode').lastChild.textContent = manual ? 'Manual · your readings' : 'Day view · ' + hh(hour);
+  $('clock').textContent = hh(hour);
+  $('hour').value = hour;
+  const cur = $('cursor');
+  if (cur) { const x = cx(hour); cur.setAttribute('x1', x); cur.setAttribute('x2', x); }
+  renderPanel();
+  renderDay();
+}
+
+// Chart
+const CW = 720, CH = 240, L = 44, R = 12, T = 12, B = 30;
+let YMAX = 1;
+function cx(h) { return L + h * (CW - L - R) / 23; }
+function cy(v) { return T + (CH - T - B) * (1 - v / YMAX); }
+function buildChart() {
+  const totals = [];
+  for (let h = 0; h < 24; h++) totals.push(DEVICES.reduce((a, d) => a + PROFILE[d][h], 0));
+  YMAX = Math.ceil(Math.max.apply(null, totals) / 4) * 4;
+  let s = '';
+  [0, YMAX / 2, YMAX].forEach((v) => {
+    s += '<line class="grid-l" x1="' + L + '" x2="' + (CW - R) + '" y1="' + cy(v) + '" y2="' + cy(v) + '"/>';
+    s += '<text class="axis" x="' + (L - 8) + '" y="' + (cy(v) + 4) + '" text-anchor="end">' + v + '</text>';
+  });
+  s += '<text class="axis" x="' + L + '" y="' + (T - 2 + 8) + '" dx="6">kWh</text>';
+  const base = new Array(24).fill(0);
+  DEVICES.forEach((d) => {
+    const top = base.map((b, h) => b + PROFILE[d][h]);
+    let p = 'M' + cx(0) + ' ' + cy(top[0]);
+    for (let h = 1; h < 24; h++) p += 'L' + cx(h) + ' ' + cy(top[h]);
+    for (let h = 23; h >= 0; h--) p += 'L' + cx(h) + ' ' + cy(base[h]);
+    s += '<path d="' + p + 'Z" fill="' + COLORS[d] + '" fill-opacity=".75" stroke="' + COLORS[d] + '" stroke-width="1"/>';
+    top.forEach((v, h) => { base[h] = v; });
+  });
+  for (let h = 0; h < 24; h += 3) s += '<text class="axis" x="' + cx(h) + '" y="' + (CH - 10) + '" text-anchor="middle">' + hh(h) + '</text>';
+  s += '<line class="cursor" id="cursor" y1="' + T + '" y2="' + (CH - B) + '" x1="' + cx(hour) + '" x2="' + cx(hour) + '"/>';
+  s += '<rect id="hit" x="' + L + '" y="' + T + '" width="' + (CW - L - R) + '" height="' + (CH - T - B) + '" fill="transparent"/>';
+  $('chart').innerHTML = s;
+  $('hit').addEventListener('click', (ev) => {
+    const box = $('chart').getBoundingClientRect();
+    const x = (ev.clientX - box.left) * CW / box.width;
+    setHour(Math.max(0, Math.min(23, Math.round((x - L) / ((CW - L - R) / 23)))));
+  });
+  const lg = $('legend');
+  DEVICES.forEach((d) => {
+    const sp = document.createElement('span');
+    sp.innerHTML = '<b></b>'; sp.querySelector('b').style.background = COLORS[d];
+    sp.appendChild(document.createTextNode(d)); lg.appendChild(sp);
+  });
+}
+function renderDay() {
+  const r = rate();
+  let e = 0, alertHours = 0, save = 0;
+  for (let h = 0; h < 24; h++) {
+    let flag = false;
+    DEVICES.forEach((d) => {
+      const v = PROFILE[d][h], mx = RANGES[d][1];
+      e += v;
+      if (needsAttention(d, v)) { flag = true; save += (v - mx) * r; }
+    });
+    if (flag) alertHours++;
+  }
+  $('dy-e').textContent = fmt(e) + ' kWh';
+  $('dy-c').textContent = 'AED ' + fmt(e * r) + ' a day';
+  $('mo-c').textContent = 'AED ' + fmt(e * r * 30);
+  $('dy-h').textContent = String(alertHours);
+  $('mo-s').textContent = 'AED ' + fmt(save * 30);
+}
+
+// Day simulation
+let lastStatus = {};
+function logAlert(h, d, s) {
+  const log = $('log');
+  if (log.querySelector('.empty')) log.innerHTML = '';
+  const li = document.createElement('li');
+  li.className = s === 'Critical' ? 'crit' : s === 'Normal' ? 'ok' : '';
+  li.innerHTML = '<span class="t"></span><span></span>';
+  li.children[0].textContent = hh(h);
+  li.children[1].textContent = s === 'Normal' ? d + ' is back to Normal.' : d + ' is ' + s + '. ' + getRecommendation(d, PROFILE[d][h], s);
+  log.prepend(li);
+  while (log.children.length > 12) log.lastChild.remove();
+}
+function setHour(h, fromPlay) {
+  hour = h; manual = false;
+  DEVICES.forEach((d) => {
+    state[d] = PROFILE[d][h];
+    const s = getEnergyStatus(d, state[d]);
+    if (fromPlay && lastStatus[d] && lastStatus[d] !== s && (needsAttention(d, state[d]) || lastStatus[d] !== 'Normal')) logAlert(h, d, s);
+    lastStatus[d] = s;
+  });
+  if (fromPlay) {
+    const worst = DEVICES.find((d) => getEnergyStatus(d, state[d]) === 'Critical');
+    if (worst) selected = worst;
+  }
+  render();
+}
+function goManual() { manual = true; stop(); }
+function stop() { playing = false; clearInterval(timer); $('play').textContent = 'Play the day'; }
+$('play').addEventListener('click', () => {
+  if (playing) { stop(); return; }
+  playing = true; $('play').textContent = 'Pause';
+  if (manual) setHour(hour);
+  DEVICES.forEach((d) => { lastStatus[d] = getEnergyStatus(d, state[d]); });
+  timer = setInterval(() => setHour((hour + 1) % 24, true), 900 / speed);
+});
+$('speed').addEventListener('click', () => {
+  speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+  $('speed').textContent = 'Speed ' + speed + '×';
+  if (playing) { clearInterval(timer); timer = setInterval(() => setHour((hour + 1) % 24, true), 900 / speed); }
+});
+$('hour').addEventListener('input', (ev) => { stop(); setHour(parseInt(ev.target.value, 10)); });
+$('rate').addEventListener('input', render);
+
+// Boundary tests, same cases as run_boundary_tests()
+const TESTS = [
+  ['LED Light', 0.01, 'Normal', 'Exactly at lower normal limit'],
+  ['Television', 0.50, 'Normal', 'Exactly at upper normal limit'],
+  ['Refrigerator', 1.51, 'High', 'Slightly above normal range'],
+  ['Washing Machine', 8.00, 'Critical', 'Significantly above normal range'],
+  ['Air Conditioner', 0, 'Normal', 'Zero energy consumption'],
+  ['Refrigerator', -1.0, 'Invalid Input', 'Negative energy consumption'],
+  ['Smartphone', 1.0, 'Invalid Device', 'Unknown device']
+];
+function drawTests(done) {
+  const tb = $('tests'); tb.innerHTML = '';
+  TESTS.forEach(([d, e, exp, desc], i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td class="num"></td><td></td><td><span class="res"></span></td>';
+    tr.children[0].textContent = desc;
+    tr.children[1].textContent = d + ', ' + e.toFixed(2);
+    tr.children[2].textContent = exp;
+    const res = tr.querySelector('.res');
+    if (i < done) {
+      const got = getEnergyStatus(d, e), ok = got === exp;
+      res.className = 'res ' + (ok ? 'pass' : 'fail');
+      res.textContent = (ok ? 'PASS' : 'FAIL') + ' · ' + got;
+    } else { res.className = 'res wait'; res.textContent = 'Not run'; }
+    tb.appendChild(tr);
+  });
+}
+$('run').addEventListener('click', () => {
+  const btn = $('run'); btn.disabled = true;
+  let i = 0; drawTests(0);
+  const step = () => { i++; drawTests(i); if (i < TESTS.length) setTimeout(step, 220); else { btn.disabled = false; btn.textContent = 'Run again'; } };
+  setTimeout(step, 220);
+});
+$('ck').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const d = $('ck-dev').value.trim(), e = parseFloat($('ck-e').value), out = $('ck-out');
+  if (isNaN(e)) { out.textContent = 'Enter a number for the reading.'; return; }
+  const s = getEnergyStatus(d, e), k = calculateCost(e, rate());
+  out.innerHTML = '';
+  const strong = document.createElement('strong');
+  strong.textContent = s;
+  strong.style.color = s === 'Normal' ? 'var(--ok)' : s === 'High' ? 'var(--warn)' : s === 'Critical' ? 'var(--bad)' : 'var(--void)';
+  out.appendChild(strong);
+  let tail = ' · ' + getRecommendation(d, e, s) + ' · Cost ' + (k >= 0 ? 'AED ' + fmt(k) : 'N/A');
+  if (s === 'Invalid Device') tail = ' · HomeSense knows: ' + DEVICES.join(', ') + '.';
+  out.appendChild(document.createTextNode(tail));
+});
+
+buildPlan();
+buildPanel();
+buildChart();
+render();
+drawTests(TESTS.length);
+$('ck').dispatchEvent(new Event('submit', { cancelable: true }));
+</script>
+</body>
+</html>
